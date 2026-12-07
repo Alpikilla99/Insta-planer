@@ -1,0 +1,572 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Insta Planer</title>
+<meta name="description" content="Eigener Instagram-Planer: Reels hochladen, einplanen, automatisch posten, Kalender und Statistiken.">
+<meta name="theme-color" content="#e4002b">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Archivo:wdth,wght@62..125,400..800&display=swap" rel="stylesheet">
+<style>
+/* VOICE: nüchtern, schnell, ein Werkzeug für jeden Tag
+   IDEA: Schweizer Abfahrtstafel – jeder Post ist eine Abfahrt mit großer Uhrzeit
+   PICTURE: die Warteschlange selbst, große hängende Uhrzeiten
+   COLOUR and TYPE: Weiß, Schwarz, Signalrot #e4002b, ein Grau; Archivo breit 800 + Archivo
+   LAYOUT: strenge linke Kante, Tabs oben, eine ruhige Spalte */
+:root{color-scheme:light dark;--bg:light-dark(#fff,#0e0e0e);--ink:light-dark(#111,#f2f2f2);--mut:light-dark(#6b6b6b,#9a9a9a);--line:light-dark(#e3e3e3,#262626);--soft:light-dark(#f5f5f5,#171717);--red:#e4002b;--ok:light-dark(#0a7a3d,#3ccf7d)}
+:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+*{box-sizing:border-box;min-width:0}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Archivo,system-ui,sans-serif;overflow-x:clip}
+h1,h2,h3{font-stretch:112%;font-weight:800;line-height:1.05;margin:0;text-wrap:balance}
+button,input,select,textarea{font:inherit;color:inherit}
+.btn{min-height:44px;padding:0 18px;border:2px solid var(--ink);background:var(--ink);color:var(--bg);font-weight:700;cursor:pointer;border-radius:0}
+.btn.ghost{background:transparent;color:var(--ink)}.btn.red{background:var(--red);border-color:var(--red);color:#fff}
+.btn:disabled{opacity:.45;cursor:default}
+.btn:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible,.tab:focus-visible{outline:3px solid var(--red);outline-offset:2px}
+input,select,textarea{width:100%;min-height:44px;padding:10px 12px;border:2px solid var(--line);background:var(--bg);font-size:16px;border-radius:0}
+textarea{min-height:130px;resize:vertical}
+label{display:block;font-size:14px;font-weight:700;margin:16px 0 6px}
+.mut{color:var(--mut);font-size:14px}
+.err{color:var(--red);font-weight:700}
+.hide{display:none!important}
+@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+</style>
+</head>
+<body>
+
+<style>
+.top{border-top:8px solid var(--red);padding:18px max(5vw,16px) 0;max-width:1100px;margin:0 auto}
+.brand{display:flex;align-items:baseline;justify-content:space-between;gap:12px;flex-wrap:wrap}
+.brand h1{font-size:clamp(30px,6vw,46px)}
+.tabs{display:flex;gap:0;margin-top:18px;border-bottom:2px solid var(--ink);overflow-x:auto}
+.tab{flex:none;min-height:46px;padding:0 16px;border:0;background:none;font-weight:700;cursor:pointer;border-bottom:4px solid transparent;margin-bottom:-2px}
+.tab[aria-selected=true]{border-bottom-color:var(--red)}
+main{max-width:1100px;margin:0 auto;padding:22px max(5vw,16px) 80px}
+</style>
+<header class="top">
+  <div class="brand"><h1>Insta Planer</h1><span class="mut" id="who"></span></div>
+  <nav class="tabs hide" id="tabs" role="tablist">
+    <button class="tab" role="tab" data-v="plan" aria-selected="true">Planen</button>
+    <button class="tab" role="tab" data-v="cal" aria-selected="false">Kalender</button>
+    <button class="tab" role="tab" data-v="stats" aria-selected="false">Statistiken</button>
+    <button class="tab" role="tab" data-v="acc" aria-selected="false">Konten</button>
+  </nav>
+</header>
+
+<main>
+<!-- LOGIN -->
+<style>.login{max-width:420px}.login h2{font-size:32px;margin-bottom:8px}.row{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}</style>
+<section id="v-login" class="login hide">
+  <h2>Anmelden</h2>
+  <p class="mut">Beim allerersten Mal auf „Konto erstellen“ tippen. Das erste Konto wird der Besitzer, alle späteren bekommen keinen Zugriff.</p>
+  <form id="f-login">
+    <label for="em">E-Mail</label><input id="em" type="email" autocomplete="email" required>
+    <label for="pw">Passwort</label><input id="pw" type="password" autocomplete="current-password" minlength="8" required>
+    <div class="row"><button class="btn red" type="submit">Anmelden</button><button class="btn ghost" type="button" id="b-signup">Konto erstellen</button></div>
+    <p id="login-msg" class="mut"></p>
+  </form>
+</section>
+
+<!-- PLAN -->
+<style>
+.plan{display:grid;grid-template-columns:minmax(0,1fr) minmax(0,1.15fr);gap:clamp(20px,4vw,48px)}
+@media(max-width:860px){.plan{grid-template-columns:minmax(0,1fr)}}
+.card h2{font-size:26px;margin-bottom:4px}
+.drop{border:2px dashed var(--line);padding:22px;text-align:center;cursor:pointer;background:var(--soft)}
+.drop.on{border-color:var(--red)}
+.prev{display:flex;gap:12px;align-items:flex-start;margin-top:10px}
+.prev video{width:110px;aspect-ratio:9/16;object-fit:cover;background:#000}
+.accs{display:flex;flex-wrap:wrap;gap:8px}
+.chip{display:inline-flex;align-items:center;gap:8px;min-height:40px;padding:0 12px;border:2px solid var(--line);cursor:pointer;font-weight:700;font-size:14px}
+.chip input{width:auto;min-height:0}
+.chip:has(input:checked){border-color:var(--ink);background:var(--ink);color:var(--bg)}
+.cnt{display:flex;justify-content:space-between;font-size:13px;color:var(--mut);margin-top:4px}
+.bar{height:6px;background:var(--soft);margin-top:10px}.bar i{display:block;height:100%;width:0;background:var(--red)}
+.q{list-style:none;margin:0;padding:0}
+.q li{display:grid;grid-template-columns:5.2em minmax(0,1fr);gap:14px;padding:14px 0;border-top:1px solid var(--line)}
+.q .t{font-stretch:125%;font-weight:800;font-size:30px;line-height:1;white-space:nowrap}
+.q .d{font-size:13px;color:var(--mut);font-weight:700;white-space:nowrap}
+.q .cap{display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
+.st{display:inline-block;font-size:12px;font-weight:800;padding:2px 8px;border:2px solid currentColor;margin-right:6px}
+.st.scheduled{color:var(--ink)}.st.processing{color:#c77700}.st.published{color:var(--ok)}.st.failed{color:var(--red)}.st.draft{color:var(--mut)}
+.acts{display:flex;gap:6px;flex-wrap:wrap;margin-top:8px}.acts .btn{min-height:36px;padding:0 10px;font-size:14px}
+.qhead{display:flex;justify-content:space-between;align-items:baseline;gap:10px;flex-wrap:wrap}
+.filter{display:flex;gap:6px;flex-wrap:wrap;margin:10px 0}
+.filter button{min-height:36px;padding:0 10px;border:2px solid var(--line);background:none;font-weight:700;font-size:14px;cursor:pointer}
+.filter button[aria-pressed=true]{border-color:var(--ink)}
+.empty{padding:30px 0;color:var(--mut)}
+</style>
+<section id="v-plan" class="hide">
+  <div class="plan">
+    <div class="card">
+      <h2 id="form-title">Neues Reel</h2>
+      <p class="mut" id="form-sub">Video hochladen, Text schreiben, Zeit wählen.</p>
+      <form id="f-post">
+        <input type="hidden" id="edit-id">
+        <div id="vid-block">
+          <label>Video (MP4/MOV, max. 50 MB)</label>
+          <div class="drop" id="drop" tabindex="0">Video hier ablegen oder tippen</div>
+          <input type="file" id="file" accept="video/mp4,video/quicktime" class="hide">
+          <div class="prev hide" id="prev"><video id="pv" muted playsinline controls></video><div><b id="fname"></b><div class="mut" id="fsize"></div><button class="btn ghost" type="button" id="b-cover" style="margin-top:8px;min-height:36px">Cover-Bild wählen</button><input type="file" id="cover" accept="image/jpeg,image/png" class="hide"><div class="mut" id="cname"></div></div></div>
+        </div>
+        <label>Konten</label>
+        <div class="accs" id="acc-pick"><span class="mut">Noch kein Konto verbunden – unter „Konten“ hinzufügen.</span></div>
+        <label for="cap">Caption</label>
+        <textarea id="cap" maxlength="2200" placeholder="Hook in die erste Zeile…"></textarea>
+        <div class="cnt"><span id="hcnt">0 / 30 Hashtags</span><span id="ccnt">0 / 2200</span></div>
+        <label for="when">Veröffentlichen am</label>
+        <input type="datetime-local" id="when">
+        <label class="chip" style="margin-top:14px;width:fit-content"><input type="checkbox" id="feed" checked> Auch im Feed zeigen</label>
+        <div class="row">
+          <button class="btn red" type="submit" data-mode="scheduled">Einplanen</button>
+          <button class="btn" type="submit" data-mode="now">Jetzt posten</button>
+          <button class="btn ghost" type="submit" data-mode="draft">Als Entwurf</button>
+          <button class="btn ghost hide" type="button" id="b-cancel">Abbrechen</button>
+        </div>
+        <div class="bar hide" id="bar"><i></i></div>
+        <p id="post-msg" class="mut"></p>
+      </form>
+    </div>
+    <div>
+      <div class="qhead"><h2 style="font-size:26px">Warteschlange</h2><button class="btn ghost" id="b-reload" style="min-height:36px">Aktualisieren</button></div>
+      <div class="filter" id="qfilter">
+        <button aria-pressed="true" data-f="open">Offen</button><button aria-pressed="false" data-f="published">Gepostet</button><button aria-pressed="false" data-f="failed">Fehler</button><button aria-pressed="false" data-f="all">Alle</button>
+      </div>
+      <ul class="q" id="queue"></ul>
+    </div>
+  </div>
+</section>
+
+<!-- CALENDAR -->
+<style>
+.calh{display:flex;align-items:center;gap:10px;flex-wrap:wrap;margin-bottom:14px}
+.calh h2{font-size:30px;flex:1}
+.cal{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));border-left:1px solid var(--line);border-top:1px solid var(--line)}
+.cal .wd{font-size:12px;font-weight:800;padding:6px;border-right:1px solid var(--line);border-bottom:2px solid var(--ink)}
+.cal .c{min-height:96px;padding:6px;border-right:1px solid var(--line);border-bottom:1px solid var(--line);cursor:pointer;background:none;text-align:left;display:flex;flex-direction:column;gap:3px;border-top:0;border-left:0}
+.cal .c.out{color:var(--mut);background:var(--soft)}
+.cal .c.today .n{background:var(--red);color:#fff;padding:0 5px}
+.cal .c[aria-pressed=true]{outline:3px solid var(--ink);outline-offset:-3px}
+.cal .n{font-weight:800;font-size:14px;width:fit-content}
+.cal .p{font-size:12px;line-height:1.25;padding:2px 4px;background:var(--soft);border-left:3px solid var(--ink);overflow:hidden;white-space:nowrap;text-overflow:ellipsis}
+.cal .p.published{border-color:var(--ok)}.cal .p.failed{border-color:var(--red)}.cal .p.draft{border-color:var(--mut)}
+@media(max-width:600px){.cal .c{min-height:58px}.cal .p{font-size:0;height:6px;padding:0}.cal .wd{font-size:11px;padding:4px}}
+#dayl{margin-top:22px}
+</style>
+<section id="v-cal" class="hide">
+  <div class="calh"><h2 id="mlabel"></h2><button class="btn ghost" id="mprev" aria-label="Vorheriger Monat">‹</button><button class="btn ghost" id="mtoday">Heute</button><button class="btn ghost" id="mnext" aria-label="Nächster Monat">›</button></div>
+  <div class="cal" id="cal"></div>
+  <div id="dayl"><h3 id="dayt" style="font-size:22px"></h3><ul class="q" id="dayq"></ul></div>
+</section>
+
+<!-- STATS -->
+<style>
+.sh{display:flex;gap:10px;align-items:center;flex-wrap:wrap;margin-bottom:18px}.sh select{width:auto;min-width:200px}
+.kpis{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));border-top:4px solid var(--ink)}
+@media(max-width:700px){.kpis{grid-template-columns:repeat(2,minmax(0,1fr))}}
+.kpi{padding:14px 12px 16px 0}.kpi b{display:block;font-stretch:125%;font-weight:800;font-size:clamp(26px,4.5vw,40px);line-height:1.05}.kpi span{font-size:13px;color:var(--mut);font-weight:700}
+.fig{position:relative;height:180px;margin:10px 0 28px}.fig svg{position:absolute;inset:0;width:100%;height:100%}
+table{width:100%;border-collapse:collapse;font-size:15px}
+th{text-align:left;font-size:13px;border-bottom:2px solid var(--ink);padding:8px 6px;cursor:pointer;white-space:nowrap}
+td{border-bottom:1px solid var(--line);padding:10px 6px;vertical-align:top}
+td.num,th.num{text-align:right;white-space:nowrap;font-variant-numeric:tabular-nums}
+td img{width:44px;aspect-ratio:9/16;object-fit:cover;background:var(--soft);display:block}
+.hook{font-weight:700}
+.scroll{overflow-x:auto}
+@media(max-width:600px){table{font-size:13px}.stack thead{display:none}.stack tr{display:grid;padding-block:10px;border-bottom:1px solid var(--line)}.stack td{display:flow-root;border:0;padding:3px 0;padding-inline-start:8em;text-align:start}.stack td::before{content:attr(data-l);float:inline-start;width:7.5em;margin-inline-start:-8em;white-space:normal;color:var(--mut)}.stack td:empty{display:none}td.num{text-align:start}}
+</style>
+<section id="v-stats" class="hide">
+  <div class="sh"><select id="s-acc" aria-label="Konto"></select><button class="btn ghost" id="b-sync">Jetzt aktualisieren</button><span class="mut" id="s-upd"></span></div>
+  <div class="kpis" id="kpis"></div>
+  <h3 style="font-size:20px;margin-top:26px">Follower-Verlauf</h3>
+  <div class="fig"><svg id="fchart"></svg></div>
+  <h3 style="font-size:20px">Deine letzten Beiträge</h3>
+  <p class="mut">Auf eine Spalte tippen zum Sortieren. Hook = erste Zeile der Caption.</p>
+  <div class="scroll"><table class="stack" id="mtable"><thead><tr><th></th><th data-k="hook">Hook</th><th class="num" data-k="views">Views</th><th class="num" data-k="reach">Reichweite</th><th class="num" data-k="likes">Likes</th><th class="num" data-k="comments">Komm.</th><th class="num" data-k="shares">Geteilt</th><th class="num" data-k="saved">Gespeichert</th><th class="num" data-k="posted_at">Datum</th></tr></thead><tbody></tbody></table></div>
+</section>
+
+<!-- ACCOUNTS -->
+<style>
+.acc{display:flex;gap:14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
+.acc .pic{width:52px;height:52px;border-radius:50%;background:var(--soft);flex:none;display:grid;place-items:center;font-weight:800}
+.acc .grow{flex:1}
+.steps{padding-left:1.2em}.steps li{margin:8px 0}
+details{margin-top:24px;border-top:4px solid var(--ink);padding-top:12px}summary{font-weight:800;cursor:pointer;min-height:44px;display:flex;align-items:center}
+</style>
+<section id="v-acc" class="hide" style="max-width:720px">
+  <h2 style="font-size:30px">Instagram-Konten</h2>
+  <div id="acc-list"></div>
+  <form id="f-acc" style="margin-top:20px">
+    <label for="tok">Neues Konto: Access Token einfügen</label>
+    <textarea id="tok" style="min-height:90px" placeholder="IGAA…" autocomplete="off" spellcheck="false"></textarea>
+    <div class="row"><button class="btn red" type="submit">Konto verbinden</button></div>
+    <p id="acc-msg" class="mut"></p>
+  </form>
+  <details open>
+    <summary>So bekommst du den Token (einmalig, ca. 10 Minuten)</summary>
+    <ol class="steps">
+      <li>Auf <a href="https://developers.facebook.com/apps" target="_blank" rel="noopener">developers.facebook.com/apps</a> eine neue App anlegen (Anwendungsfall: „Nachrichten und Inhalte auf Instagram verwalten“).</li>
+      <li>Im Menü <b>Instagram → API-Einrichtung mit Instagram-Login</b> öffnen.</li>
+      <li>Unter <b>App-Rollen → Rollen</b> deine Instagram-Konten als <b>Instagram-Tester</b> hinzufügen. Dann in der Instagram-App: Einstellungen → Website-Berechtigungen → Apps und Websites → Tester-Einladungen → annehmen.</li>
+      <li>Zurück bei „API-Einrichtung“: bei <b>Zugriffsschlüssel generieren</b> das Konto hinzufügen, anmelden und den Token kopieren.</li>
+      <li>Token hier einfügen. Die App verlängert ihn automatisch, solange sie läuft.</li>
+    </ol>
+    <p class="mut">Das Konto muss ein Business- oder Creator-Konto sein. Für deine eigenen Konten brauchst du keine App-Prüfung von Meta.</p>
+  </details>
+  <div class="row" style="margin-top:30px"><button class="btn ghost" id="b-logout">Abmelden</button></div>
+</section>
+</main>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2.49.4/dist/umd/supabase.js"></script>
+<script>
+{
+const SB_URL = "https://xxpthhmyrjlznnzqosfl.supabase.co";
+const SB_KEY = "sb_publishable_TPDJrBqr3AUEKdolf_XwmQ_Y6QwjK1x";
+const sb = supabase.createClient(SB_URL, SB_KEY);
+const $ = (s) => document.querySelector(s);
+const esc = (v) => String(v ?? "").replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[c]));
+const nf = new Intl.NumberFormat("de-DE");
+const fmtN = (n) => (n == null ? "–" : nf.format(n));
+const pad = (n) => String(n).padStart(2, "0");
+const localInput = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
+const dayKey = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`;
+const STL = { draft: "Entwurf", scheduled: "Geplant", processing: "Wird gepostet", published: "Gepostet", failed: "Fehler" };
+
+let accounts = [], posts = [], stats = [], daily = [], qf = "open", view = "plan";
+let calMonth = new Date(); calMonth.setDate(1); let calSel = dayKey(new Date());
+let sortK = "posted_at", sortDir = -1, file = null, cover = null;
+
+async function api(action, extra = {}) {
+  const { data, error } = await sb.functions.invoke("api", { body: { action, ...extra } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); msg = j.error || msg; } catch (_) {}
+    throw new Error(msg);
+  }
+  return data;
+}
+
+// ---------- Auth ----------
+async function boot() {
+  const { data: { session } } = await sb.auth.getSession();
+  if (!session) return show("login");
+  $("#who").textContent = session.user.email;
+  $("#tabs").classList.remove("hide");
+  await loadAll();
+  show(location.hash.slice(1) || "plan");
+}
+$("#f-login").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const { error } = await sb.auth.signInWithPassword({ email: $("#em").value, password: $("#pw").value });
+  $("#login-msg").textContent = error ? "Anmeldung fehlgeschlagen: " + error.message : "";
+  if (!error) boot();
+});
+$("#b-signup").addEventListener("click", async () => {
+  if (!$("#f-login").reportValidity()) return;
+  const { data, error } = await sb.auth.signUp({ email: $("#em").value, password: $("#pw").value });
+  $("#login-msg").textContent = error ? error.message : data.session ? "" : "Fast fertig: Bestätige den Link in deiner E-Mail und melde dich dann an.";
+  if (data?.session) boot();
+});
+$("#b-logout").addEventListener("click", async () => { await sb.auth.signOut(); location.hash = ""; location.reload(); });
+
+function show(v) {
+  view = ["plan", "cal", "stats", "acc", "login"].includes(v) ? v : "plan";
+  for (const s of document.querySelectorAll("main > section")) s.classList.toggle("hide", s.id !== "v-" + view);
+  for (const t of document.querySelectorAll(".tab")) t.setAttribute("aria-selected", t.dataset.v === view);
+  if (view === "cal") renderCal();
+  if (view === "stats") renderStats();
+}
+for (const t of document.querySelectorAll(".tab")) t.addEventListener("click", () => { location.hash = t.dataset.v; });
+addEventListener("hashchange", () => show(location.hash.slice(1)));
+
+// ---------- Data ----------
+async function loadAll() {
+  const [a, p, m, d] = await Promise.all([
+    sb.from("ig_accounts").select("id,username,name,profile_picture_url,followers_count,media_count,token_expires_at").order("created_at"),
+    sb.from("posts").select("*").order("scheduled_at", { ascending: true, nullsFirst: false }),
+    sb.from("media_stats").select("*").order("posted_at", { ascending: false }),
+    sb.from("account_daily").select("*").order("day"),
+  ]);
+  if (a.error && /permission|denied/i.test(a.error.message)) { $("#post-msg").textContent = "Dieses Login hat keinen Zugriff."; }
+  accounts = a.data ?? []; posts = p.data ?? []; stats = m.data ?? []; daily = d.data ?? [];
+  renderAccPick(); renderQueue(); renderAccounts();
+  if (view === "cal") renderCal();
+  if (view === "stats") renderStats();
+}
+const accName = (id) => "@" + (accounts.find((a) => a.id === id)?.username ?? "?");
+
+// ---------- Plan form ----------
+function renderAccPick() {
+  const box = $("#acc-pick");
+  if (!accounts.length) { box.innerHTML = '<span class="mut">Noch kein Konto verbunden – unter „Konten“ hinzufügen.</span>'; return; }
+  const editing = !!$("#edit-id").value;
+  box.innerHTML = accounts.map((a, i) => `<label class="chip"><input type="${editing ? "radio" : "checkbox"}" name="acc" value="${esc(a.id)}" ${i === 0 ? "checked" : ""}>@${esc(a.username)}</label>`).join("");
+}
+const capUpd = () => {
+  const v = $("#cap").value;
+  $("#ccnt").textContent = `${v.length} / 2200`;
+  const h = (v.match(/#[\p{L}\p{N}_]+/gu) || []).length;
+  $("#hcnt").textContent = `${h} / 30 Hashtags`;
+  $("#hcnt").classList.toggle("err", h > 30);
+};
+$("#cap").addEventListener("input", capUpd);
+const drop = $("#drop");
+drop.addEventListener("click", () => $("#file").click());
+drop.addEventListener("keydown", (e) => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); $("#file").click(); } });
+drop.addEventListener("dragover", (e) => { e.preventDefault(); drop.classList.add("on"); });
+drop.addEventListener("dragleave", () => drop.classList.remove("on"));
+drop.addEventListener("drop", (e) => { e.preventDefault(); drop.classList.remove("on"); if (e.dataTransfer.files[0]) setFile(e.dataTransfer.files[0]); });
+$("#file").addEventListener("change", (e) => e.target.files[0] && setFile(e.target.files[0]));
+$("#b-cover").addEventListener("click", () => $("#cover").click());
+$("#cover").addEventListener("change", (e) => { cover = e.target.files[0] || null; $("#cname").textContent = cover ? cover.name : ""; });
+function setFile(f) {
+  if (f.size > 50 * 1024 * 1024) { $("#post-msg").textContent = "Video ist größer als 50 MB. Bitte kleiner exportieren."; $("#post-msg").className = "err"; return; }
+  file = f;
+  $("#prev").classList.remove("hide"); drop.classList.add("hide");
+  $("#pv").src = URL.createObjectURL(f);
+  $("#fname").textContent = f.name; $("#fsize").textContent = (f.size / 1048576).toFixed(1) + " MB";
+}
+function resetForm() {
+  $("#f-post").reset(); $("#edit-id").value = ""; file = null; cover = null;
+  $("#prev").classList.add("hide"); drop.classList.remove("hide"); $("#cname").textContent = "";
+  $("#vid-block").classList.remove("hide"); $("#b-cancel").classList.add("hide");
+  $("#form-title").textContent = "Neues Reel"; $("#form-sub").textContent = "Video hochladen, Text schreiben, Zeit wählen.";
+  const d = new Date(Date.now() + 3600e3); d.setMinutes(0); $("#when").value = localInput(d);
+  renderAccPick(); capUpd();
+}
+$("#b-cancel").addEventListener("click", resetForm);
+
+function uploadXHR(path, blob, onProg) {
+  return new Promise(async (res, rej) => {
+    const { data: { session } } = await sb.auth.getSession();
+    const x = new XMLHttpRequest();
+    x.open("POST", `${SB_URL}/storage/v1/object/videos/${path}`);
+    x.setRequestHeader("Authorization", "Bearer " + session.access_token);
+    x.setRequestHeader("apikey", SB_KEY);
+    x.setRequestHeader("Content-Type", blob.type || "application/octet-stream");
+    x.setRequestHeader("x-upsert", "true");
+    x.upload.onprogress = (e) => e.lengthComputable && onProg(e.loaded / e.total);
+    x.onload = () => (x.status < 300 ? res() : rej(new Error("Upload fehlgeschlagen (" + x.status + "): " + x.responseText.slice(0, 120))));
+    x.onerror = () => rej(new Error("Upload fehlgeschlagen – Verbindung prüfen"));
+    x.send(blob);
+  });
+}
+
+let submitMode = "scheduled";
+for (const b of document.querySelectorAll('#f-post [type=submit]')) b.addEventListener("click", () => (submitMode = b.dataset.mode));
+$("#f-post").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const msg = $("#post-msg"); msg.className = "mut";
+  const editId = $("#edit-id").value;
+  const accIds = [...document.querySelectorAll('#acc-pick input:checked')].map((i) => i.value);
+  const when = $("#when").value ? new Date($("#when").value) : null;
+  if (!accIds.length) { msg.textContent = "Bitte mindestens ein Konto wählen."; msg.className = "err"; return; }
+  if (!editId && !file) { msg.textContent = "Bitte zuerst ein Video wählen."; msg.className = "err"; return; }
+  if (submitMode === "scheduled" && (!when || when < new Date(Date.now() - 60e3))) { msg.textContent = "Bitte einen Zeitpunkt in der Zukunft wählen."; msg.className = "err"; return; }
+  const btns = document.querySelectorAll("#f-post button"); btns.forEach((b) => (b.disabled = true));
+  try {
+    const base = { caption: $("#cap").value, share_to_feed: $("#feed").checked };
+    const status = submitMode === "draft" ? "draft" : "scheduled";
+    const scheduled_at = submitMode === "now" ? new Date().toISOString() : when ? when.toISOString() : null;
+    if (editId) {
+      const { error } = await sb.from("posts").update({ ...base, account_id: accIds[0], status, scheduled_at, error: null }).eq("id", editId);
+      if (error) throw error;
+      if (submitMode === "now") await api("publish_now", { post_id: editId });
+    } else {
+      $("#bar").classList.remove("hide");
+      const ext = (file.name.split(".").pop() || "mp4").toLowerCase().replace(/[^a-z0-9]/g, "");
+      let i = 0;
+      for (const acc of accIds) {
+        const key = `${acc}/${Date.now()}-${Math.random().toString(36).slice(2, 8)}`;
+        const vpath = `${key}.${ext}`;
+        msg.textContent = `Lade Video hoch (${++i}/${accIds.length})…`;
+        await uploadXHR(vpath, file, (p) => ($("#bar i").style.width = Math.round(p * 100) + "%"));
+        let cpath = null;
+        if (cover) { cpath = `${key}-cover.${cover.type === "image/png" ? "png" : "jpg"}`; await uploadXHR(cpath, cover, () => {}); }
+        const { data: row, error } = await sb.from("posts").insert({ ...base, account_id: acc, video_path: vpath, cover_path: cpath, status, scheduled_at }).select("id").single();
+        if (error) throw error;
+        if (submitMode === "now") { msg.textContent = "Übergebe an Instagram…"; await api("publish_now", { post_id: row.id }); }
+      }
+    }
+    msg.textContent = submitMode === "now" ? "An Instagram übergeben. Nach 1–3 Minuten ist es online." : submitMode === "draft" ? "Als Entwurf gespeichert." : "Eingeplant.";
+    msg.className = "";
+    resetForm(); await loadAll();
+  } catch (err) {
+    msg.textContent = "Fehler: " + err.message; msg.className = "err";
+  } finally {
+    btns.forEach((b) => (b.disabled = false)); $("#bar").classList.add("hide"); $("#bar i").style.width = "0";
+  }
+});
+
+// ---------- Queue ----------
+for (const b of document.querySelectorAll("#qfilter button")) b.addEventListener("click", () => {
+  qf = b.dataset.f; for (const x of document.querySelectorAll("#qfilter button")) x.setAttribute("aria-pressed", x === b); renderQueue();
+});
+$("#b-reload").addEventListener("click", loadAll);
+function postItem(p) {
+  const d = p.published_at ? new Date(p.published_at) : p.scheduled_at ? new Date(p.scheduled_at) : null;
+  const time = d ? `${pad(d.getHours())}:${pad(d.getMinutes())}` : "—";
+  const date = d ? d.toLocaleDateString("de-DE", { weekday: "short", day: "2-digit", month: "2-digit" }) : "ohne Datum";
+  const hook = (p.caption || "").split("\n")[0] || "(ohne Caption)";
+  const acts = [];
+  if (["draft", "scheduled", "failed"].includes(p.status)) acts.push(`<button class="btn ghost" data-a="edit" data-id="${esc(p.id)}">Bearbeiten</button>`, `<button class="btn" data-a="now" data-id="${esc(p.id)}">Jetzt posten</button>`);
+  if (p.status === "failed") acts.push(`<button class="btn red" data-a="retry" data-id="${esc(p.id)}">Erneut versuchen</button>`);
+  if (p.status !== "processing") acts.push(`<button class="btn ghost" data-a="del" data-id="${esc(p.id)}">${p.status === "published" ? "Aus Liste entfernen" : "Löschen"}</button>`);
+  if (p.permalink && /^https:\/\//.test(p.permalink)) acts.push(`<a class="btn ghost" style="display:inline-flex;align-items:center;text-decoration:none" href="${esc(p.permalink)}" target="_blank" rel="noopener">Ansehen</a>`);
+  return `<li><div><div class="t">${esc(time)}</div><div class="d">${esc(date)}</div></div><div>
+    <div><span class="st ${esc(p.status)}">${esc(STL[p.status] || p.status)}</span><b>${esc(accName(p.account_id))}</b></div>
+    <div class="cap">${esc(hook)}</div>${p.error ? `<div class="err" style="font-size:14px">${esc(p.error)}</div>` : ""}
+    <div class="acts">${acts.join("")}</div></div></li>`;
+}
+function renderQueue() {
+  const f = { open: (p) => ["draft", "scheduled", "processing"].includes(p.status), published: (p) => p.status === "published", failed: (p) => p.status === "failed", all: () => true }[qf];
+  let list = posts.filter(f);
+  if (qf === "published") list = list.slice().reverse();
+  $("#queue").innerHTML = list.length ? list.map(postItem).join("") : `<li class="empty" style="display:block">Nichts hier.</li>`;
+}
+document.addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-a]"); if (!b) return;
+  const p = posts.find((x) => x.id === b.dataset.id); if (!p) return;
+  const a = b.dataset.a;
+  if (a === "del") {
+    if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sicher? Nochmal tippen"; return; }
+    const files = [p.video_path, p.cover_path].filter(Boolean);
+    if (files.length && p.status !== "published") await sb.storage.from("videos").remove(files);
+    await sb.from("posts").delete().eq("id", p.id); return loadAll();
+  }
+  if (a === "edit") {
+    location.hash = "plan"; $("#edit-id").value = p.id; renderAccPick();
+    for (const i of document.querySelectorAll("#acc-pick input")) i.checked = i.value === p.account_id;
+    $("#cap").value = p.caption || ""; $("#feed").checked = p.share_to_feed !== false;
+    $("#when").value = p.scheduled_at ? localInput(new Date(p.scheduled_at)) : "";
+    $("#vid-block").classList.add("hide"); $("#b-cancel").classList.remove("hide");
+    $("#form-title").textContent = "Post bearbeiten"; $("#form-sub").textContent = "Das Video bleibt gleich."; capUpd();
+    scrollTo({ top: 0, behavior: "smooth" }); return;
+  }
+  b.disabled = true;
+  try {
+    if (a === "now") await api("publish_now", { post_id: p.id });
+    if (a === "retry") await api("retry", { post_id: p.id });
+  } catch (err) { alertBox(err.message); }
+  loadAll();
+});
+function alertBox(m) { $("#post-msg").textContent = "Fehler: " + m; $("#post-msg").className = "err"; }
+
+// ---------- Calendar ----------
+$("#mprev").addEventListener("click", () => { calMonth.setMonth(calMonth.getMonth() - 1); renderCal(); });
+$("#mnext").addEventListener("click", () => { calMonth.setMonth(calMonth.getMonth() + 1); renderCal(); });
+$("#mtoday").addEventListener("click", () => { calMonth = new Date(); calMonth.setDate(1); calSel = dayKey(new Date()); renderCal(); });
+function renderCal() {
+  $("#mlabel").textContent = calMonth.toLocaleDateString("de-DE", { month: "long", year: "numeric" });
+  const byDay = {};
+  for (const p of posts) { const t = p.published_at || p.scheduled_at; if (!t) continue; (byDay[dayKey(new Date(t))] ||= []).push(p); }
+  const start = new Date(calMonth); start.setDate(1 - ((start.getDay() + 6) % 7));
+  const today = dayKey(new Date());
+  let h = ["Mo", "Di", "Mi", "Do", "Fr", "Sa", "So"].map((w) => `<div class="wd">${w}</div>`).join("");
+  for (let i = 0; i < 42; i++) {
+    const d = new Date(start); d.setDate(start.getDate() + i); const k = dayKey(d);
+    const ps = (byDay[k] || []).sort((a, b) => (a.scheduled_at || "").localeCompare(b.scheduled_at || ""));
+    h += `<button class="c ${d.getMonth() !== calMonth.getMonth() ? "out" : ""} ${k === today ? "today" : ""}" data-day="${k}" aria-pressed="${k === calSel}"><span class="n">${d.getDate()}</span>${ps.slice(0, 3).map((p) => { const t = new Date(p.published_at || p.scheduled_at); return `<span class="p ${esc(p.status)}">${pad(t.getHours())}:${pad(t.getMinutes())} ${esc(accName(p.account_id))}</span>`; }).join("")}${ps.length > 3 ? `<span class="mut" style="font-size:11px">+${ps.length - 3}</span>` : ""}</button>`;
+  }
+  $("#cal").innerHTML = h;
+  const sel = byDay[calSel] || [];
+  const sd = new Date(calSel + "T12:00");
+  $("#dayt").textContent = sd.toLocaleDateString("de-DE", { weekday: "long", day: "numeric", month: "long" });
+  $("#dayq").innerHTML = sel.length ? sel.map(postItem).join("") : `<li class="empty" style="display:block">An diesem Tag ist nichts geplant.</li>`;
+}
+$("#cal").addEventListener("click", (e) => { const c = e.target.closest("[data-day]"); if (c) { calSel = c.dataset.day; renderCal(); } });
+
+// ---------- Stats ----------
+$("#s-acc").addEventListener("change", renderStats);
+$("#b-sync").addEventListener("click", async () => {
+  const b = $("#b-sync"); b.disabled = true; b.textContent = "Lädt…";
+  try { await api("sync_stats", { account_id: $("#s-acc").value || undefined }); await loadAll(); }
+  catch (err) { $("#s-upd").textContent = "Fehler: " + err.message; }
+  b.disabled = false; b.textContent = "Jetzt aktualisieren";
+});
+for (const th of document.querySelectorAll("#mtable th[data-k]")) th.addEventListener("click", () => {
+  const k = th.dataset.k; sortDir = sortK === k ? -sortDir : -1; sortK = k; renderStats();
+});
+function renderStats() {
+  const sel = $("#s-acc"); const cur = sel.value;
+  sel.innerHTML = accounts.map((a) => `<option value="${esc(a.id)}">@${esc(a.username)}</option>`).join("");
+  if (cur && accounts.some((a) => a.id === cur)) sel.value = cur;
+  const acc = accounts.find((a) => a.id === sel.value);
+  if (!acc) { $("#kpis").innerHTML = '<p class="mut">Noch kein Konto verbunden.</p>'; return; }
+  const ms = stats.filter((m) => m.account_id === acc.id);
+  const reels = ms.filter((m) => m.media_product_type === "REELS");
+  const base = reels.length ? reels : ms;
+  const avg = (k) => { const v = base.map((m) => m[k]).filter((x) => x != null); return v.length ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null; };
+  const er = (() => { const v = base.filter((m) => m.reach); if (!v.length) return null; return v.reduce((a, m) => a + (m.total_interactions ?? (m.likes || 0) + (m.comments || 0) + (m.shares || 0) + (m.saved || 0)) / m.reach, 0) / v.length; })();
+  const dd = daily.filter((d) => d.account_id === acc.id);
+  const wk = dd.length > 1 ? dd[dd.length - 1].followers_count - (dd[Math.max(0, dd.length - 8)].followers_count ?? 0) : null;
+  $("#kpis").innerHTML = [
+    [fmtN(acc.followers_count), "Follower" + (wk != null ? ` (${wk >= 0 ? "+" : ""}${fmtN(wk)} in 7 Tagen)` : "")],
+    [fmtN(avg("views")), `Ø Views (${base.length} Beiträge)`],
+    [fmtN(avg("reach")), "Ø Reichweite"],
+    [er == null ? "–" : (er * 100).toFixed(1).replace(".", ",") + " %", "Ø Interaktionsrate"],
+  ].map(([b, s]) => `<div class="kpi"><b>${esc(b)}</b><span>${esc(s)}</span></div>`).join("");
+  const last = ms.reduce((a, m) => (m.updated_at > a ? m.updated_at : a), "");
+  $("#s-upd").textContent = last ? "Stand: " + new Date(last).toLocaleString("de-DE", { dateStyle: "short", timeStyle: "short" }) : "";
+  drawFollowers(dd);
+  const rows = ms.map((m) => ({ ...m, hook: (m.caption || "").split("\n")[0] }));
+  rows.sort((a, b) => { const x = a[sortK] ?? -1, y = b[sortK] ?? -1; return (x > y ? 1 : x < y ? -1 : 0) * sortDir; });
+  $("#mtable tbody").innerHTML = rows.length ? rows.map((m) => `<tr>
+    <td>${m.thumbnail_url && /^https:\/\//.test(m.thumbnail_url) ? `<img alt="" loading="lazy" src="${esc(m.thumbnail_url)}">` : ""}</td>
+    <td data-l="Hook"><span class="hook">${m.permalink && /^https:\/\//.test(m.permalink) ? `<a href="${esc(m.permalink)}" target="_blank" rel="noopener">${esc(m.hook || "(ohne Text)")}</a>` : esc(m.hook)}</span></td>
+    <td class="num" data-l="Views">${fmtN(m.views)}</td><td class="num" data-l="Reichweite">${fmtN(m.reach)}</td>
+    <td class="num" data-l="Likes">${fmtN(m.likes)}</td><td class="num" data-l="Kommentare">${fmtN(m.comments)}</td>
+    <td class="num" data-l="Geteilt">${fmtN(m.shares)}</td><td class="num" data-l="Gespeichert">${fmtN(m.saved)}</td>
+    <td class="num" data-l="Datum">${m.posted_at ? new Date(m.posted_at).toLocaleDateString("de-DE") : ""}</td></tr>`).join("")
+    : `<tr><td colspan="9" class="mut">Noch keine Daten – „Jetzt aktualisieren“ tippen.</td></tr>`;
+}
+let lastDaily = [];
+const fsvg = $("#fchart");
+function drawFollowers(dd) {
+  lastDaily = dd;
+  const W = fsvg.clientWidth, H = fsvg.clientHeight; if (!W) return;
+  if (dd.length < 2) { fsvg.innerHTML = `<text x="0" y="24" fill="currentColor" opacity=".6" font-size="14">Der Verlauf füllt sich ab morgen – jeden Tag ein Messpunkt.</text>`; return; }
+  const v = dd.map((d) => d.followers_count ?? 0), mn = Math.min(...v), mx = Math.max(...v), rg = mx - mn || 1;
+  const L = 6, R = 70, T = 12, B = 24;
+  const X = (i) => L + (i / (dd.length - 1)) * (W - L - R), Y = (y) => T + (1 - (y - mn) / rg) * (H - T - B);
+  const path = v.map((y, i) => `${i ? "L" : "M"}${X(i).toFixed(1)},${Y(y).toFixed(1)}`).join("");
+  const f = (s) => new Date(s + "T12:00").toLocaleDateString("de-DE", { day: "2-digit", month: "2-digit" });
+  fsvg.innerHTML = `<line x1="${L}" x2="${W - R}" y1="${H - B}" y2="${H - B}" stroke="currentColor" opacity=".2"/>
+    <path d="${path}" fill="none" stroke="#e4002b" stroke-width="3" stroke-linejoin="round"/>
+    <circle cx="${X(v.length - 1)}" cy="${Y(v[v.length - 1])}" r="5" fill="#e4002b"/>
+    <text x="${X(v.length - 1) + 10}" y="${Y(v[v.length - 1]) + 5}" font-size="14" font-weight="800" fill="currentColor">${esc(fmtN(v[v.length - 1]))}</text>
+    <text x="${L}" y="${H - 6}" font-size="12" fill="currentColor" opacity=".6">${esc(f(dd[0].day))}</text>
+    <text x="${W - R}" y="${H - 6}" font-size="12" fill="currentColor" opacity=".6" text-anchor="end">${esc(f(dd[dd.length - 1].day))}</text>`;
+}
+const fro = new ResizeObserver(() => drawFollowers(lastDaily)); fro.observe(fsvg);
+
+// ---------- Accounts ----------
+function renderAccounts() {
+  $("#acc-list").innerHTML = accounts.length ? accounts.map((a) => {
+    const days = a.token_expires_at ? Math.round((Date.parse(a.token_expires_at) - Date.now()) / 864e5) : null;
+    const pic = a.profile_picture_url && /^https:\/\//.test(a.profile_picture_url) ? `<img class="pic" alt="" src="${esc(a.profile_picture_url)}">` : `<span class="pic">${esc((a.username || "?")[0].toUpperCase())}</span>`;
+    return `<div class="acc">${pic}<div class="grow"><b>@${esc(a.username)}</b><div class="mut">${fmtN(a.followers_count)} Follower · Token gültig ${days == null ? "?" : "noch " + days + " Tage"} (verlängert sich automatisch)</div></div><button class="btn ghost" data-rm="${esc(a.id)}" style="min-height:36px">Entfernen</button></div>`;
+  }).join("") : `<p class="mut">Noch kein Konto verbunden.</p>`;
+}
+$("#acc-list").addEventListener("click", async (e) => {
+  const b = e.target.closest("[data-rm]"); if (!b) return;
+  if (b.dataset.sure !== "1") { b.dataset.sure = "1"; b.textContent = "Sicher? Geplante Posts werden mitgelöscht"; return; }
+  await sb.from("ig_accounts").delete().eq("id", b.dataset.rm); loadAll();
+});
+$("#f-acc").addEventListener("submit", async (e) => {
+  e.preventDefault();
+  const m = $("#acc-msg"); const t = $("#tok").value.trim(); if (!t) return;
+  m.className = "mut"; m.textContent = "Prüfe Token und lade Konto…";
+  try { const r = await api("connect", { token: t }); $("#tok").value = ""; m.textContent = "@" + r.account.username + " ist verbunden."; await loadAll(); }
+  catch (err) { m.className = "err"; m.textContent = "Fehler: " + err.message; }
+});
+
+resetForm();
+sb.auth.onAuthStateChange((ev) => { if (ev === "SIGNED_OUT") show("login"); });
+boot();
+setInterval(() => { if (view !== "login" && document.visibilityState === "visible") loadAll(); }, 60000);
+}
+</script>
+</body>
+</html>
